@@ -1,52 +1,203 @@
 # 成都信息工程大学校园网自动登录
 
-适用于成都信息工程大学校园网（锐捷 SAM + CAS-SSO），包含两套方案：
+适用于成都信息工程大学校园网（锐捷 SAM + CAS-SSO），提供**浏览器油猴脚本**与 **Windows 后台全自动脚本**两套方案，按自己需求任选其一（也可同时使用）。
 
-- **Windows 后台全自动版**：基于 Node.js + `puppeteer-core` 调用本机 Chrome/Edge，支持手动一键登录、开机登录自动连网、休眠/睡眠唤醒自动连网、插入校园网网线自动连网。
-- **浏览器油猴脚本版**（`cuit-campus-login.user.js`）：适用于 Tampermonkey / Violentmonkey / ScriptCat，支持登录页一键登录及可选“打开页面自动登录”。
+## 两种方案怎么选？
 
-## 环境要求（Windows 后台版）
+| 方案 | 适合人群 | 能做什么 | 前置条件 |
+| --- | --- | --- | --- |
+| **方案一：浏览器油猴脚本** | 想最省事、不想装任何软件；或使用 macOS / Linux | 打开校园网登录页后点击“一键登录”，或开启“打开页面自动登录”，自动填表、勾协议、选运营商并确认 | 只需浏览器安装篡改猴扩展 |
+| **方案二：Windows 后台全自动版** | 想彻底忘记校园网登录页面，连浏览器都不用手动打开 | 双击一键登录、开机登录自动连网、合盖休眠/睡眠唤醒自动连网、插上网线自动连网 | Windows 10/11 + Node.js + Chrome 或 Edge |
 
-- Windows 10 / 11
-- 已安装 Chrome 或 Edge 浏览器
-- 已安装 [Node.js LTS](https://nodejs.org/)
+---
 
-## 快速使用（Windows 后台版）
+## 方案一：浏览器油猴脚本（最简单，3 分钟上手）
 
-### 1. 首次配置与一键登录
+### 第 1 步：安装浏览器脚本管理器
 
-1. 克隆或下载本项目到本地固定目录（安装计划任务后请勿移动该目录）。
-2. 双击运行 `一键登录.bat`。首次运行会自动安装 `puppeteer-core` 依赖，并提示输入学工号和密码，保存在本机同目录的 `config.json` 中。
-3. 后续修改账号或密码可双击 `修改账号密码.bat`；切换运营商出口（默认 `电信`）可直接编辑 `config.json` 中的 `provider` 字段。
+在 Chrome 或 Edge 扩展商店搜索并安装 **Tampermonkey（篡改猴）**（也兼容 ScriptCat 脚本猫、Violentmonkey 暴力猴）。
 
-### 2. 安装休眠/睡眠唤醒与开机自动登录
+> Chrome 用户安装扩展后，建议在 `chrome://extensions/` → Tampermonkey → **详情** 中确认已启用 **允许运行用户脚本**（或开启浏览器开发者模式）。
 
-双击运行 `一键安装自动任务(管理员).bat`，按提示授予管理员权限即可注册计划任务 `Campus-AutoLogin-Resume`：
+### 第 2 步：安装本脚本（二选一）
 
-- 电脑从休眠/睡眠唤醒时触发（系统日志 `Kernel-Power` 事件 107）
-- 登录 Windows 15 秒后触发
+- **方式 A（推荐，直接安装）**：点击打开 [cuit-campus-login.user.js](https://raw.githubusercontent.com/Cace-ggg/cuit-campus-autologin/main/cuit-campus-login.user.js)，篡改猴会自动弹出安装页面，点 **安装** 即可。
+- **方式 B（手动粘贴）**：
+  1. 在本仓库打开 `cuit-campus-login.user.js`，复制全部代码；
+  2. 点击浏览器右上角篡改猴图标 → **添加新脚本**；
+  3. 删除编辑器里原有的模板代码，粘贴刚复制的代码，按 `Ctrl + S` 保存。
 
-### 3. 安装插入网线自动登录
+### 第 3 步：首次配置与使用
 
-先插上校园网有线网线，双击运行 `一键安装插网线自动任务(管理员).bat` 按提示授予管理员权限即可（也可以管理员身份运行 PowerShell 执行 `powershell -ExecutionPolicy Bypass -File ".\安装自动登录任务.ps1" -Action ethernet`）。
+1. 连接校园网并打开校园网登录页，页面右下角会出现 **一键登录** 和 `⚙` 两个按钮。
+2. 点击 `⚙`（或点浏览器右上角篡改猴图标 → **设置账号密码与运营商**）：
+   - 填写你的**账号**（学工号）与**密码**；
+   - 在**运营商**下拉框中选择 `电信`、`联通`、`移动` 或 `校园网`；
+   - 如希望以后打开登录页直接自动登录，打开 **打开页面自动登录** 开关；
+   - 点击 **保存**。
+3. 首次配置完成后：
+   - 以后点右下角 **一键登录** 即可自动完成填表、勾选协议、登录并选择运营商；
+   - 若开启了 **打开页面自动登录**，打开页面后脚本会自动等待输入框可输入、登录键可点击，随后全自动完成登录；
+   - 所有配置仅保存在你本机浏览器的篡改猴本地存储中，不上传任何服务器。在公用电脑使用后，可在篡改猴菜单点 **清除已保存账号** 删除。
 
-该操作会绑定当前连接 `Cuit_WiFi` 的物理有线网卡，注册计划任务 `Campus-AutoLogin-Ethernet`，后续插上网线自动完成登录。
+---
 
-### 4. 查看状态与卸载
+## 方案二：Windows 后台全自动版（开机 / 休眠唤醒 / 插网线自动连网）
 
-- **查看计划任务状态**：
-  ```powershell
-  powershell -ExecutionPolicy Bypass -File ".\安装自动登录任务.ps1" -Action status
-  ```
-- **卸载全部自动登录任务**：双击 `卸载自动任务(管理员).bat`（会同时移除唤醒任务和有线网络任务）。
+原理是调用本机已安装的 Chrome 或 Edge 在后台无界面完成校园网认证，并通过 Windows 计划任务在开机、睡眠/休眠唤醒、插入有线网线时自动触发。
 
-## 浏览器油猴脚本版
+### 第 1 步：安装 Node.js
 
-将 `cuit-campus-login.user.js` 导入 Tampermonkey / Violentmonkey / ScriptCat 后，打开校园网登录页右下角会出现 **一键登录** 与 `⚙` 设置按钮：
+1. 打开 [Node.js 官网](https://nodejs.org/)，下载 **LTS（长期支持版）** 安装包（Windows 64-bit `.msi`）。
+2. 双击安装包，全部保持默认选项，一路点击 **Next** 直到安装完成。
+3. 验证是否安装成功：按 `Win + R`，输入 `cmd` 回车，运行下面两条指令，都能看到版本号（如 `v22.x.x`）即可：
 
-- 首次点击 `⚙` 或 **一键登录** 配置学工号、密码和运营商（`电信` / `联通` / `移动` / `校园网`），数据仅存于浏览器本地油猴存储。
-- 可在设置面板中按需开启 **打开页面自动登录**，脚本会等待输入框可输入且登录键可点击后自动完成登录与运营商选择。
+```cmd
+node -v
+npm -v
+```
 
-## 排查日志
+> 浏览器要求：电脑有 Chrome 或 Windows 自带的 Edge 即可，脚本会自动查找。
 
-Windows 后台版每次运行都会在同目录写入 `login-log.txt`；若登录失败还会生成 `login-screenshot.png` 与 `login-page.html` 便于定位页面变化。
+### 第 2 步：下载本项目到本地固定目录
+
+- **方式 A（小白推荐，无需安装 Git）**：
+  1. 在本 GitHub 页面右上角点击绿色 **Code** 按钮 → **Download ZIP**；
+  2. 把压缩包**完整解压**到一个长期存放、不会随便移动或删除的文件夹（例如 `D:\cuit-campus-autologin`）；
+  3. **不要**把单独某个 `.bat` 复制到桌面运行，也不要在安装计划任务后移动这个文件夹。
+- **方式 B（使用 Git 克隆）**：
+
+```powershell
+git clone https://github.com/Cace-ggg/cuit-campus-autologin.git
+cd cuit-campus-autologin
+```
+
+### 第 3 步：首次安装依赖并保存账号密码
+
+> 首次运行需要联网下载运行依赖 `puppeteer-core`（约 1 分钟）。如果此时校园网还没联网，**先连一下手机热点**完成这一步，装好依赖后以后不再需要外网。
+
+1. 双击文件夹里的 **`一键登录.bat`**；
+2. 首次运行时会自动执行 `npm install --no-fund --no-audit` 安装依赖；
+3. 依赖装完后按黑框提示输入你的 **学工号（账号）** 和 **密码**，回车即可自动保存到同目录的 `config.json` 并尝试登录一次。
+4. **如果你的运营商不是默认“电信”**：右键用记事本打开同目录新生成的 `config.json`，把 `"provider": "电信"` 改成你的实际运营商（如 `"联通"`、`"移动"`、`"校园网"`）并保存。
+
+> 以后想改账号或密码，直接双击 **`修改账号密码.bat`**（某一项直接回车表示保持原值不变）。
+
+### 第 4 步：安装“开机 & 休眠/睡眠唤醒自动登录”
+
+1. 双击 **`一键安装自动任务(管理员).bat`**，弹出系统管理员权限窗口时点 **是**；
+2. 安装成功后会询问是否立刻测试，输入 `Y` 回车即可马上测试一次；
+3. 注册的 Windows 计划任务名为 `Campus-AutoLogin-Resume`，会在以下时机后台静默连网：
+   - 每次登录 Windows 15 秒后；
+   - 电脑合盖睡眠或休眠后重新唤醒时（监听系统日志 `Kernel-Power` 事件 107）。
+
+### 第 5 步：安装“插入网线自动登录”（可选）
+
+1. 先把校园网网线插到电脑上，确认 Windows 已识别到有线网络 `Cuit_WiFi`；
+2. 双击 **`一键安装插网线自动任务(管理员).bat`**，弹出管理员权限窗口时点 **是**；
+3. 脚本会自动绑定当前连接 `Cuit_WiFi` 的物理有线网卡，注册任务 `Campus-AutoLogin-Ethernet`，以后插上网线约 3 秒后自动触发登录。
+
+### 卸载全部自动登录任务
+
+双击 **`卸载自动任务(管理员).bat`**，点 **是** 即可同时移除唤醒任务（`Campus-AutoLogin-Resume`）与插网线任务（`Campus-AutoLogin-Ethernet`）。卸载只删除计划任务，不会删除脚本文件，想恢复时再重新双击安装即可。
+
+---
+
+## 常用命令行指令速查
+
+如果不习惯双击 `.bat`，或需要排查问题、查看计划任务状态，可以在项目文件夹空白处右键 **在终端中打开**（或按住 `Shift` + 右键打开 PowerShell），执行以下指令：
+
+### 依赖与登录指令
+
+```powershell
+# 手动安装运行依赖（puppeteer-core）
+npm install --no-fund --no-audit
+
+# 执行一次自动登录（等效于双击 一键登录.bat）
+node auto-login.js
+# 或
+npm start
+
+# 只修改账号和密码，不执行登录（等效于双击 修改账号密码.bat）
+node auto-login.js --setup
+
+# 调试模式：打开登录页后打印页面文本、表单输入框和按钮信息，并保存截图 login-screenshot.png
+node auto-login.js --inspect
+# 或
+npm run inspect
+
+# 临时指定其他门户地址执行登录
+node auto-login.js --url=http://10.254.241.66/portal/entry/pc/authenticate
+```
+
+### 计划任务管理指令（需以管理员身份打开 PowerShell）
+
+```powershell
+# 安装开机 / 休眠唤醒自动登录任务
+powershell -ExecutionPolicy Bypass -File ".\安装自动登录任务.ps1" -Action install
+
+# 安装插入网线自动登录任务（需先插好校园网网线）
+powershell -ExecutionPolicy Bypass -File ".\安装自动登录任务.ps1" -Action ethernet
+
+# 查看当前已安装任务的状态、上次运行时间和结果代码
+powershell -ExecutionPolicy Bypass -File ".\安装自动登录任务.ps1" -Action status
+
+# 立即手动触发一次休眠唤醒任务测试
+schtasks /Run /TN "Campus-AutoLogin-Resume"
+
+# 卸载所有校园网自动登录计划任务
+powershell -ExecutionPolicy Bypass -File ".\安装自动登录任务.ps1" -Action uninstall
+
+# 仅打印计划任务 XML 定义（排查用）
+powershell -ExecutionPolicy Bypass -File ".\安装自动登录任务.ps1" -Action xml
+```
+
+---
+
+## `config.json` 配置项说明
+
+首次运行后同目录会自动生成 `config.json`（参考 `config.example.json`），可用记事本修改：
+
+| 字段 | 默认值 | 说明 |
+| --- | --- | --- |
+| `username` | `""` | 校园网账号（学工号） |
+| `password` | `""` | 校园网密码（仅保存在本机 `config.json`，请妥善保管） |
+| `provider` | `"电信"` | 上网运营商，可改为 `"联通"`、`"移动"`、`"校园网"` |
+| `portalUrl` | `http://10.254.241.66/...` | 校园网默认门户入口，一般无需修改 |
+| `headless` | `true` | 是否后台无界面运行；改为 `false` 可弹出浏览器窗口观察自动登录全过程 |
+| `timeoutMs` | `150000` | 单次登录最大等待时长（毫秒，默认 150 秒） |
+
+> 也支持通过环境变量临时覆盖配置：`CAMPUS_USER`（账号）、`CAMPUS_PASS`（密码）、`CHROME_PATH`（当 Chrome/Edge 安装在非默认位置时，指定浏览器 `.exe` 完整路径）。
+
+---
+
+## 目录文件说明
+
+| 文件名 | 用途 |
+| --- | --- |
+| `cuit-campus-login.user.js` | 浏览器油猴脚本版（Tampermonkey / ScriptCat 等） |
+| `auto-login.js` | Windows 后台自动登录核心脚本 |
+| `一键登录.bat` | 首次装依赖、录入账号密码及手动执行一次登录 |
+| `修改账号密码.bat` | 单独修改 `config.json` 里的账号或密码 |
+| `一键安装自动任务(管理员).bat` | 安装开机登录 + 休眠/睡眠唤醒自动登录计划任务 |
+| `一键安装插网线自动任务(管理员).bat` | 绑定物理有线网卡，安装插入网线自动登录计划任务 |
+| `卸载自动任务(管理员).bat` | 一键卸载全部自动登录计划任务 |
+| `安装自动登录任务.ps1` | 计划任务安装、状态查看与卸载核心 PowerShell 脚本 |
+| `config.example.json` | 配置文件结构示例（实际运行会生成本地 `config.json`） |
+| `package.json` | Node.js 项目与依赖清单 |
+
+---
+
+## 常见问题排查
+
+1. **双击 `.bat` 提示“未检测到 Node.js”**
+   先去 [nodejs.org](https://nodejs.org/) 安装 LTS 版本；如果刚装完仍提示找不到，关闭所有黑框重新打开或重启电脑一次即可。
+2. **首次安装依赖失败**
+   校园网未登录前无法访问 npm 仓库，请先连接手机热点双击一次 `一键登录.bat`（或在终端执行 `npm install`），装完 `node_modules` 后即可切回校园网。
+3. **安装插网线任务时报错“请接入要绑定的校园网网线……”**
+   执行 `一键安装插网线自动任务(管理员).bat` 前，必须先插好校园网网线，并确认 Windows 右下角已识别出有线网络名称为 `Cuit_WiFi`（且不要同时插多张同名有线网卡）。
+4. **移动了项目文件夹后自动登录失效**
+   Windows 计划任务绑定了安装时的绝对路径；移动文件夹后重新双击一次安装 `.bat` 覆盖注册即可。
+5. **后台登录失败怎么看原因？**
+   - 先查看同目录自动生成的 `login-log.txt`（失败时还会保存 `login-screenshot.png` 和 `login-page.html`）；
+   - 若想肉眼看整个过程（或页面弹出了验证码），把 `config.json` 里的 `"headless": true` 改成 `"headless": false`，保存后再双击 `一键登录.bat` 观察浏览器操作。
