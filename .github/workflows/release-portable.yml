@@ -1,0 +1,124 @@
+name: Release Windows Portable
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '发布版本号（如 v1.0.0）'
+        required: true
+        default: 'v1.0.0'
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-portable:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup official Node.js 22 LTS (win-x64)
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        run: npm install --no-fund --no-audit
+
+      - name: Resolve release tag
+        id: meta
+        shell: pwsh
+        run: |
+          $tag = if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+            "${{ inputs.tag }}"
+          } else {
+            "${{ github.ref_name }}"
+          }
+          if (-not $tag) { throw "无法解析发布版本号。" }
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "zip=dist/cuit-campus-autologin-portable-win-x64-$tag.zip" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Build Windows portable package
+        shell: pwsh
+        run: |
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\scripts\build-portable.ps1" -Version "${{ steps.meta.outputs.tag }}"
+
+      - name: Smoke test portable package
+        shell: pwsh
+        run: |
+          $stage = "dist\portable-stage\cuit-campus-autologin-portable-win-x64-${{ steps.meta.outputs.tag }}"
+          $portableNode = Join-Path (Resolve-Path $stage) 'runtime\node.exe'
+          $portableJs   = Join-Path (Resolve-Path $stage) 'auto-login.js'
+          $testDir = Join-Path $env:RUNNER_TEMP 'portable-smoke'
+          New-Item -ItemType Directory -Force -Path $testDir | Out-Null
+          Copy-Item -LiteralPath $portableJs -Destination (Join-Path $testDir 'auto-login.js') -Force
+          @'
+          const http = require('node:http');
+          const { spawn } = require('node:child_process');
+          const fs = require('node:fs');
+          const [nodeExe, workDir] = process.argv.slice(2);
+          (async () => {
+            const server = http.createServer((req, res) => {
+              res.setHeader('Content-Type', 'text/html; charset=utf-8');
+              res.end('<!doctype html><html><body><h1>已成功连接网络</h1></body></html>');
+            });
+            await new Promise(r => server.listen(0, '127.0.0.1', r));
+            const port = server.address().port;
+            fs.writeFileSync(workDir + '/config.json', JSON.stringify({
+              username: 'test', password: '123', provider: '电信',
+              portalUrl: 'http://127.0.0.1:' + port + '/finish', headless: true, timeoutMs: 25000
+            }));
+            const child = spawn(nodeExe, [workDir + '/auto-login.js'], { cwd: workDir, stdio: ['ignore', 'pipe', 'pipe'] });
+            let out = '', err = '';
+            child.stdout.on('data', d => out += d);
+            child.stderr.on('data', d => err += d);
+            const code = await new Promise(r => child.on('close', r));
+            server.close();
+            console.log(out);
+            if (err) console.error(err);
+            if (code !== 0) process.exit(code || 1);
+          })();
+          '@ | & $portableNode - "$portableNode" "$testDir"
+
+      - name: Generate SHA256 checksum
+        shell: pwsh
+        run: |
+          $zip = "${{ steps.meta.outputs.zip }}"
+          $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLower()
+          $name = Split-Path -Leaf $zip
+          "$hash  $name" | Set-Content -Path "dist/SHA256SUMS.txt" -Encoding ascii
+
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ steps.meta.outputs.tag }}"
+          $zip = "${{ steps.meta.outputs.zip }}"
+          $notes = @"
+          ## Windows 便携版（免安装 Node.js、免联网装依赖）
+
+          1. 下载下方 ``$(Split-Path -Leaf $zip)`` 并**完整解压**到固定文件夹（如 ``D:\cuit-campus-autologin``）。
+          2. 双击 ``一键登录.bat``，按提示输入学工号和密码即可完成首次登录（非电信用户可在同目录 ``config.json`` 修改 ``provider``）。
+          3. 双击 ``一键安装自动任务(管理员).bat`` 开启开机与休眠唤醒自动连网；需要插网线自动连网再双击 ``一键安装插网线自动任务(管理员).bat``。
+
+          > 便携包已内置官方数字签名版 Node.js 22 LTS（``runtime\node.exe``）与打包好的单文件 ``auto-login.js``，解压即用。
+          "@
+          $notesPath = "dist/RELEASE_NOTES.md"
+          [System.IO.File]::WriteAllText($notesPath, $notes, [System.Text.UTF8Encoding]::new($false))
+
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release edit $tag --notes-file $notesPath
+            gh release upload $tag $zip "dist/SHA256SUMS.txt" --clobber
+          } else {
+            gh release create $tag $zip "dist/SHA256SUMS.txt" `
+              --target "${{ github.sha }}" `
+              --title "Windows 便携版 $tag" `
+              --notes-file $notesPath
+          }
