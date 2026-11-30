@@ -1,0 +1,8 @@
+{
+  "username": "",
+  "password": "",
+  "provider": "电信",
+  "portalUrl": "http://10.254.241.66/portal/entry/pc/authenticate;flowParams=undefined;from=",
+  "headless": true,
+  "timeoutMs": 150000
+}

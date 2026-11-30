@@ -1,0 +1,14 @@
+{
+  "name": "campus-network-auto-login",
+  "version": "1.0.0",
+  "private": true,
+  "description": "成都信息工程大学校园网(锐捷 SAM + CAS-SSO)一键自动登录",
+  "main": "auto-login.js",
+  "scripts": {
+    "start": "node auto-login.js",
+    "inspect": "node auto-login.js --inspect"
+  },
+  "dependencies": {
+    "puppeteer-core": "^23.0.0"
+  }
+}
