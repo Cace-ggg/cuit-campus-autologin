@@ -144,7 +144,7 @@ $PortablePs1Path = Join-Path $StageDir '安装自动登录任务.ps1'
 
 # 5. 复制其余批处理与配套文件
 $CopyFiles = @(
-  '修改账号密码.bat',
+  '修改登录信息.bat',
   '一键安装自动任务(管理员).bat',
   '一键安装插网线自动任务(管理员).bat',
   '卸载自动任务(管理员).bat',

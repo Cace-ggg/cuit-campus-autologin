@@ -221,60 +221,140 @@ function saveConfig(cfg) {
   fs.writeFileSync(CONFIG_FILE, JSON.stringify(cfg, null, 2), 'utf8');
 }
 
-function prompt(question, hidden) {
-  return new Promise((resolve) => {
-    const rl = readline.createInterface({
-      input: process.stdin,
-      output: process.stdout,
-    });
-    const doAsk = () => {
-      rl.question(question, (answer) => {
-        rl.close();
-        resolve(answer.trim());
-      });
-    };
-    if (hidden) {
-      // 简单隐藏:控制台不回显依赖原生能力,这里仅提示不写入日志
-      doAsk();
+const PROVIDERS = ['电信', '移动', '联通', '校园网'];
+
+function parseProviderInput(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return null;
+  if (/^[1-4]$/.test(s)) return PROVIDERS[Number(s) - 1];
+  if (PROVIDERS.includes(s)) return s;
+  return undefined;
+}
+
+async function withPrompter(fn) {
+  const rl = readline.createInterface({
+    input: process.stdin,
+    output: process.stdout,
+  });
+  const bufferedLines = [];
+  const waiters = [];
+  let closed = false;
+
+  rl.on('line', (line) => {
+    if (waiters.length) {
+      waiters.shift()(line.trim());
     } else {
-      doAsk();
+      bufferedLines.push(line.trim());
     }
   });
+  rl.once('close', () => {
+    closed = true;
+    while (waiters.length) waiters.shift()('');
+  });
+
+  const ask = (question) => {
+    process.stdout.write(question);
+    if (bufferedLines.length) {
+      const next = bufferedLines.shift();
+      if (!process.stdin.isTTY) process.stdout.write('\n');
+      return Promise.resolve(next);
+    }
+    if (closed) return Promise.resolve('');
+    return new Promise((resolve) => waiters.push(resolve));
+  };
+  ask.isClosed = () => closed && bufferedLines.length === 0;
+
+  try {
+    return await fn(ask);
+  } finally {
+    rl.close();
+  }
+}
+
+async function askProvider(ask, currentProvider, { allowKeep = false } = {}) {
+  const fallback = PROVIDERS.includes(currentProvider) ? currentProvider : PROVIDERS[0];
+  const hint = allowKeep ? `当前: ${fallback}, 直接回车保持不变` : '直接回车默认 1.电信';
+  for (;;) {
+    const raw = await ask(`请选择您的运营商: 1.电信 2.移动 3.联通 4.校园网 (${hint}): `);
+    const parsed = parseProviderInput(raw);
+    if (parsed === null) return fallback;
+    if (parsed) return parsed;
+    if (ask.isClosed()) return fallback;
+    log('输入无效，请输入 1-4 或运营商名称(电信/移动/联通/校园网)。');
+  }
 }
 
 async function ensureCredentials(cfg) {
-  if (cfg.username && cfg.password) return cfg;
+  if (cfg.username && cfg.password && cfg.provider) return cfg;
   const interactive = !!(process.stdin && process.stdin.isTTY);
   if (!interactive) {
-    throw new Error('config.json 中还没有账号密码。请先双击“一键登录.bat”按提示填写一次,或用记事本编辑 config.json。');
+    throw new Error(
+      'config.json 中还没有完整的登录信息。请先双击“一键登录.bat”或“修改登录信息.bat”填写账号、密码和运营商。'
+    );
   }
-  log('config.json 中还没有账号密码,请在下面输入(保存在本机 config.json,请注意保管)。');
-  if (!cfg.username) cfg.username = await prompt('账号(学工号):');
-  if (!cfg.password) cfg.password = await prompt('密码:');
+  const missingCreds = !cfg.username || !cfg.password;
+  log('检测到尚未配置完整登录信息，请按提示输入（仅保存在本机 config.json）：');
+  await withPrompter(async (ask) => {
+    while (!cfg.username && !ask.isClosed()) {
+      cfg.username = await ask('请输入账号(学工号): ');
+      if (!cfg.username && !ask.isClosed()) log('账号不能为空，请重新输入。');
+    }
+    while (!cfg.password && !ask.isClosed()) {
+      cfg.password = await ask('请输入密码: ');
+      if (!cfg.password && !ask.isClosed()) log('密码不能为空，请重新输入。');
+    }
+    if ((missingCreds || !cfg.provider) && !ask.isClosed()) {
+      cfg.provider = await askProvider(ask, cfg.provider, { allowKeep: false });
+    }
+  });
   if (cfg.username && cfg.password) {
+    if (!cfg.provider) cfg.provider = PROVIDERS[0];
     saveConfig(cfg);
-    log('已把账号密码保存到 config.json。');
+    log(
+      `已保存登录信息到 config.json（账号: ${cfg.username}，运营商: ${cfg.provider}）。若输入有误，可双击“修改登录信息.bat”重新修改。`
+    );
   }
   return cfg;
 }
 
-// 只修改账号密码,不执行登录(--setup)
+// 只修改登录信息(账号、密码、运营商),不执行登录(--setup)
 async function runSetup(cfg) {
-  const old = { username: cfg.username, password: cfg.password };
-  cfg.username = '';
-  cfg.password = '';
-  await ensureCredentials(cfg);
-  const enteredUser = !!cfg.username;
-  const enteredPass = !!cfg.password;
-  if (!cfg.username) cfg.username = old.username;
-  if (!cfg.password) cfg.password = old.password;
+  const old = {
+    username: cfg.username || '',
+    password: cfg.password || '',
+    provider: PROVIDERS.includes(cfg.provider) ? cfg.provider : PROVIDERS[0],
+  };
+  if (old.username) {
+    log(`当前已保存账号: ${old.username}，当前运营商: ${old.provider}`);
+  }
+  let enteredUser = false;
+  let enteredPass = false;
+  let changedProvider = false;
+
+  await withPrompter(async (ask) => {
+    const u = await ask(
+      old.username ? '请输入新账号(学工号，直接回车保持不变): ' : '请输入账号(学工号): '
+    );
+    const p = await ask(old.password ? '请输入新密码(直接回车保持不变): ' : '请输入密码: ');
+    const prov = await askProvider(ask, old.provider, { allowKeep: !!old.username });
+
+    enteredUser = !!u;
+    enteredPass = !!p;
+    changedProvider = prov !== old.provider;
+    cfg.username = u || old.username;
+    cfg.password = p || old.password;
+    cfg.provider = prov;
+  });
+
   saveConfig(cfg);
-  if (!enteredUser && !enteredPass) {
-    log('没有输入新内容,账号密码保持原样不变。');
+  if (!enteredUser && !enteredPass && !changedProvider) {
+    log(`没有修改内容，保持原样不变（账号: ${cfg.username || '未设置'}，运营商: ${cfg.provider}）。`);
   } else if (cfg.username && cfg.password) {
-    log('账号密码已保存到 config.json。现在可以双击“一键登录.bat”测试一次。');
+    log(
+      `登录信息已保存到 config.json（账号: ${cfg.username}，运营商: ${cfg.provider}）。现在可以双击“一键登录.bat”测试一次。`
+    );
   } else {
-    log('账号或密码仍是空的,请再运行一次并补全,否则无法自动登录。');
+    log('账号或密码仍是空的，请再双击“修改登录信息.bat”补全，否则无法自动登录。');
   }
 }
 
@@ -838,6 +918,7 @@ async function doLogin(cfg, inspectOnly, checkForResume = () => {}) {
 }
 
 async function runLogin(cfg) {
+  await ensureCredentials(cfg);
   log('跳过入网检测,每次运行都强制执行登录……');
   for (;;) {
     let lastTick = Date.now();
